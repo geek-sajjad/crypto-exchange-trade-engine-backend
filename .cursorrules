@@ -1,0 +1,7 @@
+# Project Rules
+
+## Documentation
+- DO NOT create markdown documentation files (e.g., *.md files) unless explicitly requested by the user
+- DO NOT create README files, documentation files, or any markdown files for commands or features
+- Focus on code implementation rather than documentation
+

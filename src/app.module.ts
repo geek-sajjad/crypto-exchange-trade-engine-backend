@@ -1,10 +1,9 @@
 import { Module } from '@nestjs/common';
-import { AppController } from './app.controller';
-import { AppService } from './app.service';
+import { LIST_OF_MODULES } from './modules/module-names';
 
 @Module({
-  imports: [],
-  controllers: [AppController],
-  providers: [AppService],
+  imports: [...LIST_OF_MODULES],
+  controllers: [],
+  providers: [],
 })
 export class AppModule {}
