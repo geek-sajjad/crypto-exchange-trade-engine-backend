@@ -1,19 +1,19 @@
 export enum OrderStatus {
-  OPEN = 'OPEN',
-  PARTIALLY_FILLED = 'PARTIALLY_FILLED',
-  FILLED = 'FILLED',
-  CANCELLED = 'CANCELLED',
-  REJECTED = 'REJECTED',
+  OPEN = 'open',
+  PARTIALLY_FILLED = 'partially_filled',
+  FILLED = 'filled',
+  CANCELLED = 'canceled',
+  REJECTED = 'rejected',
 }
 
 export enum OrderSide {
-  BUY = 'BUY',
-  SELL = 'SELL',
+  BUY = 'buy',
+  SELL = 'sell',
 }
 
 export enum OrderType {
-  LIMIT = 'LIMIT',
-  MARKET = 'MARKET',
+  LIMIT = 'limit',
+  MARKET = 'market',
 }
 
 export enum StreamName {

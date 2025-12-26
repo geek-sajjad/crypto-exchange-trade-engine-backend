@@ -1,7 +1,7 @@
 import { Injectable, Logger, OnApplicationBootstrap } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
-import { OrderEntiry } from '../order/entities/order.entity';
+import { OrderEntity } from '../order/entities/order.entity';
 import {
   OrderStatus,
   StreamName,
@@ -116,9 +116,9 @@ export class ReconcilationService implements OnApplicationBootstrap {
   private async fetchOrderBatch(
     cursor: Cursor | null,
     batchSize: number,
-  ): Promise<OrderEntiry[]> {
+  ): Promise<OrderEntity[]> {
     const queryBuilder = this.dataSource
-      .getRepository(OrderEntiry)
+      .getRepository(OrderEntity)
       .createQueryBuilder('order')
       .where('order.status IN (:...statuses)', {
         statuses: [OrderStatus.OPEN, OrderStatus.PARTIALLY_FILLED],
@@ -174,7 +174,7 @@ export class ReconcilationService implements OnApplicationBootstrap {
    * Sends a batch of orders to Redis stream.
    * Each order is sent as an ORDER_CREATED event to maintain consistency.
    */
-  private async sendBatchToRedisStream(orders: OrderEntiry[]): Promise<void> {
+  private async sendBatchToRedisStream(orders: OrderEntity[]): Promise<void> {
     const events = orders.map((order) => ({
       eventType: EventType.ORDER_CREATED,
       data: {

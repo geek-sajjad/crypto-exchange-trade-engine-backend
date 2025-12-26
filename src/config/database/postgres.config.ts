@@ -21,7 +21,8 @@ export const configPostgres = (
     autoLoadEntities: false,
     entities: [path.join(__dirname, '/../../**/*.entity{.ts,.js}')],
     migrations: [path.join(__dirname, '/../../database/migration/*.{ts,js}')],
-    synchronize: false,
+    synchronize:
+      configService.get('NODE_ENV') === ENVIRONMENTS.LOCAL ? true : false,
     logging: false,
   };
   if (configService.get('NODE_ENV') !== ENVIRONMENTS.LOCAL) {

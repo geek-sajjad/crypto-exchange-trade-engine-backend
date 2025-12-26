@@ -17,7 +17,7 @@ import {
 // @Index(['userId', 'tradingPairId'])
 // @Index(['status', 'createdAt'])
 // @Index(['tradingPairId', 'status'])
-export class OrderEntiry {
+export class OrderEntity {
   @PrimaryGeneratedColumn('uuid')
   id: string;
 

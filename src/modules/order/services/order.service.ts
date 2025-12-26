@@ -9,7 +9,7 @@ import { DataSource } from 'typeorm';
 import { OrderRepository } from '../repositories/order.repository';
 import { TradeRepository } from 'src/modules/trade/repositories/trade.repository';
 import { CreateOrderDto } from '../dto/create-order.dto';
-import { OrderEntiry } from '../entities/order.entity';
+import { OrderEntity } from '../entities/order.entity';
 import { TradeEntity } from 'src/modules/trade/entities/trade.entity';
 import { RedisStreamProducerService } from 'src/redis/services/redis-stream-producer.service';
 
@@ -34,7 +34,7 @@ export class OrderService {
   ) {}
 
   //create order
-  async createOrder(dto?: CreateOrderDto): Promise<OrderEntiry> {
+  async createOrder(dto?: CreateOrderDto): Promise<OrderEntity> {
     const TRADING_PAIR_ID = 1;
 
     // Use provided DTO or create default one
@@ -129,7 +129,7 @@ export class OrderService {
     this.logger.log('Market simulation completed');
   }
   private async publishOrderCreatedEvent(
-    order: OrderEntiry,
+    order: OrderEntity,
     tradingPair: TradingPair,
   ): Promise<void> {
     try {
@@ -184,7 +184,7 @@ export class OrderService {
     await this.dataSource.transaction(async (manager) => {
       // Get repositories from transaction manager
       const tradeRepo = manager.getRepository(TradeEntity);
-      const orderRepo = manager.getRepository(OrderEntiry);
+      const orderRepo = manager.getRepository(OrderEntity);
 
       // Create trade record using repository pattern
       const trade = tradeRepo.create({
