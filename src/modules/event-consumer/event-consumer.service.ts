@@ -1,244 +1,79 @@
-import { Injectable, Inject, OnModuleInit, Logger } from '@nestjs/common';
-import { EventType, StreamName } from 'src/common.enums';
-import { OrderService } from '../order/order.service';
-import Redis from 'ioredis';
-// import { WalletService } from '../wallet/wallet.service';
-// import { TradingService } from '../trading/trading.service';
-// import { NotificationService } from '../notification/notification.service';
-// import {
-//   StreamName,
-//   EventType,
-//   NotificationType,
-//   ITradeExecutedEvent,
-//   IOrderFilledEvent,
-//   IOrderPartiallyFilledEvent,
-// } from "@exchange/types";
-// import { createthis.logger } from "@exchange/utils";
+import { Injectable, OnModuleInit, Logger } from '@nestjs/common';
+import { StreamName } from 'src/common/enums/exchange.enums';
+import { RedisStreamConsumerService } from 'src/redis';
+import { TradeExecutedHandler } from './handlers/trade-executed.handler';
+import { OrderCreatedHandler } from './handlers/order-created.handler';
 
-// const this.logger = createthis.logger("event-consumer");
-
-// My Note: orders must be event-source
+/**
+ * Event Consumer Service
+ * Orchestrates Redis stream consumption using the modular Redis module
+ * Follows Single Responsibility Principle - only handles initialization and orchestration
+ * Follows Open/Closed Principle - new handlers can be added without modifying this class
+ */
 @Injectable()
 export class EventConsumerService implements OnModuleInit {
-  private logger: Logger = new Logger(EventConsumerService.name);
+  private readonly logger = new Logger(EventConsumerService.name);
 
   constructor(
-    @Inject('REDIS_CLIENT')
-    private readonly redisClient: Redis,
-    private readonly orderService: OrderService,
-    // private readonly walletService: WalletService,
-    // private readonly tradingService: TradingService,
-    // private readonly notificationService: NotificationService,
+    private readonly redisStreamConsumer: RedisStreamConsumerService,
+    private readonly tradeExecutedHandler: TradeExecutedHandler,
+    private readonly orderCreatedHandler: OrderCreatedHandler,
   ) {}
 
   async onModuleInit() {
-    this.logger.debug('running consumer module');
+    this.logger.log('Initializing event consumer service');
 
-    // check to see could we have two while true loops?
+    // Register all event handlers
+    this.registerHandlers();
 
-    // Start consuming events from matching engine
-    this.consumeTradeEvents().catch((error) => {
-      this.logger.error('Error in trade event consumer:', error);
-    });
+    // Start consuming from different streams
+    this.startConsumers();
 
-    // this.consumeOrderEvents().catch((error) => {
-    //   this.logger.error('Error in order event consumer:', error);
-    // });
+    this.logger.log('Event consumer service initialized');
   }
 
-  private async consumeTradeEvents() {
-    const groupName = 'exchange-service-trades-group';
-    const consumerName = 'exchange-service-trades-consumer';
-
-    try {
-      await this.redisClient.xgroup(
-        'CREATE',
-        StreamName.TRADES,
-        groupName,
-        '0',
-        'MKSTREAM',
-      );
-      this.logger.verbose(`Created consumer group: ${groupName}`);
-    } catch (error) {
-      this.logger.verbose(`Consumer group already exists: ${groupName}`);
-    }
-
-    while (true) {
-      try {
-        const messages = await this.redisClient.xreadgroup(
-          'GROUP',
-          groupName,
-          consumerName,
-          'COUNT',
-          '10',
-          'BLOCK',
-          '5000',
-          'STREAMS',
-          StreamName.TRADES,
-          '>',
-        );
-
-        if (messages && messages.length > 0) {
-          for (const stream of messages) {
-            // stream is [streamName, [message1, message2, ...]]
-            // where each message is [id, [field1, value1, field2, value2, ...]]
-            const streamArray = stream as [string, Array<[string, string[]]>];
-            const streamName = streamArray[0];
-            const streamMessages = streamArray[1] || [];
-
-            for (const message of streamMessages) {
-              await this.handleTradeMessage(message, groupName);
-            }
-          }
-        }
-      } catch (error) {
-        this.logger.error('Error consuming trade events:', error);
-        await new Promise((resolve) => setTimeout(resolve, 5000));
-      }
-    }
+  /**
+   * Register all event handlers with the consumer service
+   * New handlers can be easily added here
+   */
+  private registerHandlers(): void {
+    this.redisStreamConsumer.registerHandlers([
+      this.tradeExecutedHandler,
+      this.orderCreatedHandler,
+      // Add more handlers here as needed
+    ]);
   }
 
-  // This is not going to run because there is no order event produced by the matching engine, unless it's going to be produced by itself.
-  // Acctuly this is going to run by itself.
-  // private async consumeOrderEvents() {
-  //   const groupName = 'exchange-service-orders-group';
-  //   const consumerName = 'exchange-service-orders-consumer';
+  /**
+   * Start consuming from all required streams
+   * Each consumer runs independently in the background
+   */
+  private startConsumers(): void {
+    // Consume trade events
+    this.redisStreamConsumer
+      .startConsuming({
+        streamName: StreamName.TRADES,
+        groupName: 'exchange-service-trades-group',
+        consumerName: 'exchange-service-trades-consumer',
+        batchSize: 10,
+        blockTime: 5000,
+      })
+      .catch((error) => {
+        this.logger.error('Error in trade events consumer:', error);
+      });
 
-  //   try {
-  //     await this.redisClient.xGroupCreate(StreamName.ORDERS, groupName, '0', {
-  //       MKSTREAM: true,
-  //     });
-  //     this.logger.verbose(`Created consumer group: ${groupName}`);
-  //   } catch (error) {
-  //     this.logger.verbose(`Consumer group already exists: ${groupName}`);
-  //   }
-
-  //   while (true) {
-  //     try {
-  //       const messages = await this.redisClient.xReadGroup(
-  //         groupName,
-  //         consumerName,
-  //         [
-  //           {
-  //             key: StreamName.ORDERS,
-  //             id: '>',
-  //           },
-  //         ],
-  //         {
-  //           COUNT: 10,
-  //           BLOCK: 5000,
-  //         },
-  //       );
-
-  //       if (messages && messages.length > 0) {
-  //         for (const stream of messages) {
-  //           for (const message of stream.messages) {
-  //             await this.handleOrderMessage(message, groupName);
-  //           }
-  //         }
-  //       }
-  //     } catch (error) {
-  //       this.logger.error('Error consuming order events:', error);
-  //       await new Promise((resolve) => setTimeout(resolve, 5000));
-  //     }
-  //   }
-  // }
-
-  private async handleTradeMessage(message: any, groupName: string) {
-    this.logger.debug('handle trademessage');
-    try {
-      console.log('message', message);
-      // ioredis returns fields as an array of alternating key-value pairs
-      const fields = message[1] || [];
-      const messageData: Record<string, string> = {};
-      for (let i = 0; i < fields.length; i += 2) {
-        messageData[fields[i]] = fields[i + 1];
-      }
-
-      const type = messageData.type;
-      const data = messageData.data;
-
-      if (type === EventType.TRADE_EXECUTED) {
-        const event: ITradeExecutedEvent = JSON.parse(data);
-        this.logger.verbose(`Processing trade executed: ${event.tradeId}`);
-
-        // Record the trade in the database
-        await this.orderService.handleTradeExecution(event);
-
-        // Update wallet balances
-        // await this.walletService.processTradeBalances(event);
-
-        this.logger.verbose(
-          `Trade processed: tradeId=${event.tradeId}, buyerId=${event.buyerId}, sellerId=${event.sellerId}`,
-        );
-      }
-
-      // message[0] is the message ID
-      await this.redisClient.xack(StreamName.TRADES, groupName, message[0]);
-    } catch (error) {
-      this.logger.error('Error handling trade message:', error);
-    }
+    // You can add more consumers for different streams
+    // Example: Consume order events (if needed)
+    // this.redisStreamConsumer
+    //   .startConsuming({
+    //     streamName: StreamName.ORDERS,
+    //     groupName: 'exchange-service-orders-group',
+    //     consumerName: 'exchange-service-orders-consumer',
+    //     batchSize: 10,
+    //     blockTime: 5000,
+    //   })
+    //   .catch((error) => {
+    //     this.logger.error('Error in order events consumer:', error);
+    //   });
   }
-
-  // This seems to be useless.
-  // private async handleOrderMessage(message: any, groupName: string) {
-  //   try {
-  //     const { type, data } = message.message;
-
-  //     if (type === EventType.ORDER_FILLED) {
-  //       const event: IOrderFilledEvent = JSON.parse(data);
-  //       this.logger.verbose(`Processing order filled: ${event.orderId}`);
-
-  //       // Update order status
-  //       await this.tradingService.markOrderAsFilled(event.orderId);
-
-  //       // Send notification
-  //       await this.notificationService.sendNotification(
-  //         event.userId,
-  //         NotificationType.ORDER_FILLED,
-  //         'Order Filled',
-  //         `Your order has been filled completely.`,
-  //         { orderId: event.orderId },
-  //       );
-  //     } else if (type === EventType.ORDER_PARTIALLY_FILLED) {
-  //       const event: IOrderPartiallyFilledEvent = JSON.parse(data);
-  //       this.logger.verbose(
-  //         `Processing order partially filled: ${event.orderId}`,
-  //       );
-
-  //       // Update order status
-  //       await this.tradingService.markOrderAsPartiallyFilled(
-  //         event.orderId,
-  //         event.filledQuantity,
-  //       );
-
-  //       // Send notification
-  //       await this.notificationService.sendNotification(
-  //         event.userId,
-  //         NotificationType.ORDER_PARTIALLY_FILLED,
-  //         'Order Partially Filled',
-  //         `Your order has been partially filled.`,
-  //         { orderId: event.orderId },
-  //       );
-  //     }
-
-  //     await this.redisClient.xAck(StreamName.ORDERS, groupName, message.id);
-  //   } catch (error) {
-  //     this.logger.error('Error handling order message:', error);
-  //   }
-  // }
-}
-
-export interface ITradeExecutedEvent {
-  tradeId: string;
-  tradingPairId: string;
-  buyOrderId: string;
-  sellOrderId: string;
-  buyerId: string;
-  sellerId: string;
-  price: string;
-  quantity: string;
-  buyerFee: string;
-  sellerFee: string;
-  timestamp: Date;
 }

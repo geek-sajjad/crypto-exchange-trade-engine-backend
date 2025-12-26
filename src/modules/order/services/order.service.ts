@@ -1,19 +1,17 @@
-import { Inject, Injectable, Logger } from '@nestjs/common';
-import { OrderRepository } from './order.repository';
-import { CreateOrderDto } from './dto/create-order.dto';
-import { OrderEntiry } from './order.entity';
+import { Injectable, Logger } from '@nestjs/common';
 import {
   OrderSide,
   OrderStatus,
   OrderType,
-  StreamName,
-  EventType,
-} from 'src/common.enums';
-import Redis from 'ioredis';
-import { TradeRepository } from './trade.repository';
+} from 'src/common/enums/exchange.enums';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
-import { TradeEntity } from './trade.entity';
+import { OrderRepository } from '../repositories/order.repository';
+import { TradeRepository } from 'src/modules/trade/repositories/trade.repository';
+import { CreateOrderDto } from '../dto/create-order.dto';
+import { OrderEntiry } from '../entities/order.entity';
+import { TradeEntity } from 'src/modules/trade/entities/trade.entity';
+import { RedisStreamProducerService } from 'src/redis/services/redis-stream-producer.service';
 
 interface TradingPair {
   id: number;
@@ -28,14 +26,11 @@ export class OrderService {
 
   constructor(
     private readonly orderRepository: OrderRepository,
-
     private readonly tradeRepository: TradeRepository,
+    private readonly redisStreamProducer: RedisStreamProducerService,
 
     @InjectDataSource()
     private readonly dataSource: DataSource,
-
-    @Inject('REDIS_CLIENT')
-    private readonly redisClient: Redis,
   ) {}
 
   //create order
@@ -138,27 +133,25 @@ export class OrderService {
     tradingPair: TradingPair,
   ): Promise<void> {
     try {
-      await this.redisClient.xadd(
-        StreamName.ORDERS,
-        '*',
-        'type',
-        EventType.ORDER_CREATED,
-        'data',
-        JSON.stringify({
-          orderId: order.id,
-          tradingPairId: order.tradingPairId,
-          side: order.side,
-          type: order.type,
-          price: order.price,
-          quantity: order.quantity,
-          baseCryptoId: tradingPair.baseCryptoId,
-          quoteCryptoId: tradingPair.quoteCryptoId,
-          matchingStrategy: tradingPair.matchingStrategy,
-          createdAt: order.createdAt.toISOString(),
-        }),
+      await this.redisStreamProducer.publishOrderCreatedEvent({
+        orderId: order.id,
+        tradingPairId: order.tradingPairId,
+        side: order.side,
+        type: order.type,
+        price: order.price,
+        quantity: order.quantity,
+        baseCryptoId: tradingPair.baseCryptoId,
+        quoteCryptoId: tradingPair.quoteCryptoId,
+        matchingStrategy: tradingPair.matchingStrategy,
+        createdAt: order.createdAt.toISOString(),
+      });
+
+      this.logger.verbose(
+        `Published order created event for order ${order.id}`,
       );
     } catch (error) {
       this.logger.error('Failed to publish order created event:', error);
+      throw error;
     }
   }
 
@@ -175,7 +168,7 @@ export class OrderService {
     buyerFee: string;
     sellerFee: string;
   }) {
-    this.logger.debug("handle trade exec");
+    this.logger.debug('handle trade exec');
     // Check if trade already exists (idempotency)
     const existingTrade = await this.tradeRepository.findOne({
       where: { id: tradeData.tradeId },

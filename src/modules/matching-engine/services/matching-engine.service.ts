@@ -1,8 +1,8 @@
-import { Injectable, Inject, Logger } from '@nestjs/common';
-import { EventType, OrderSide, OrderType, StreamName } from 'src/common.enums';
+import { Injectable, Logger } from '@nestjs/common';
+import { OrderSide, OrderType } from 'src/common/enums/exchange.enums';
 import { OrderBookService } from './order-book.service';
 import { v4 as uuidv4 } from 'uuid';
-import { RedisClientType } from 'redis';
+import { RedisStreamProducerService } from 'src/redis/services/redis-stream-producer.service';
 
 interface OrderData {
   orderId: string;
@@ -53,9 +53,7 @@ export class MatchingEngineService {
 
   constructor(
     private readonly orderBookService: OrderBookService,
-
-    @Inject('REDIS_CLIENT')
-    private readonly redisClient: RedisClientType,
+    private readonly redisStreamProducer: RedisStreamProducerService,
   ) {
     // this.exchangeServiceUrl =
     //   process.env.EXCHANGE_SERVICE_URL || 'http://localhost:3000';
@@ -135,7 +133,7 @@ export class MatchingEngineService {
   }
 
   private async processLimitOrder(orderData: OrderData) {
-    this.logger.verbose("inside process limit order method");
+    this.logger.verbose('inside process limit order method');
     let remainingQuantity = parseFloat(orderData.quantity);
     const orderPrice = parseFloat(orderData.price!);
     const trades: TradeData[] = [];
@@ -149,7 +147,6 @@ export class MatchingEngineService {
       );
       console.log('matchingOrders', matchingOrders);
       console.log('matchingOrders', matchingOrders.length === 0);
-
 
       if (matchingOrders.length === 0) {
         break;
@@ -205,7 +202,7 @@ export class MatchingEngineService {
 
     // If there's remaining quantity, add to order book
     if (remainingQuantity > 0) {
-      this.logger.debug("adding to the orderbook")
+      this.logger.debug('adding to the orderbook');
       await this.orderBookService.addOrder(
         orderData.tradingPairId,
         orderData.orderId,
@@ -297,12 +294,14 @@ export class MatchingEngineService {
 
   private async publishTradeExecutedEvent(tradeData: TradeData) {
     try {
-      await this.redisClient.xAdd(StreamName.TRADES, '*', {
-        type: EventType.TRADE_EXECUTED,
-        data: JSON.stringify(tradeData),
-      });
+      await this.redisStreamProducer.publishTradeExecutedEvent(tradeData);
+
+      this.logger.verbose(
+        `Published trade executed event for trade ${tradeData.tradeId}`,
+      );
     } catch (error) {
       this.logger.error('Failed to publish trade executed event:', error);
+      throw error;
     }
   }
 }

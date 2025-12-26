@@ -1,4 +1,8 @@
-import { OrderSide, OrderStatus, OrderType } from 'src/common.enums';
+import {
+  OrderSide,
+  OrderStatus,
+  OrderType,
+} from 'src/common/enums/exchange.enums';
 import {
   Entity,
   PrimaryGeneratedColumn,

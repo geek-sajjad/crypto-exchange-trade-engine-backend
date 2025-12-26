@@ -1,14 +1,13 @@
-import {
-  Inject,
-  Injectable,
-  Logger,
-  OnApplicationBootstrap,
-} from '@nestjs/common';
+import { Injectable, Logger, OnApplicationBootstrap } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
-import Redis from 'ioredis';
-import { OrderEntiry } from '../order/order.entity';
-import { OrderStatus, StreamName, EventType } from 'src/common.enums';
+import { OrderEntiry } from '../order/entities/order.entity';
+import {
+  OrderStatus,
+  StreamName,
+  EventType,
+} from 'src/common/enums/exchange.enums';
+import { RedisStreamProducerService } from 'src/redis/services/redis-stream-producer.service';
 
 interface Cursor {
   createdAt: Date;
@@ -23,8 +22,7 @@ export class ReconcilationService implements OnApplicationBootstrap {
   constructor(
     @InjectDataSource()
     private readonly dataSource: DataSource,
-    @Inject('REDIS_CLIENT')
-    private readonly redisClient: Redis,
+    private readonly redisStreamProducer: RedisStreamProducerService,
   ) {}
 
   /**
@@ -61,7 +59,9 @@ export class ReconcilationService implements OnApplicationBootstrap {
     );
 
     // Check if Redis stream is empty before proceeding
-    const streamLength = await this.redisClient.xlen(StreamName.ORDERS);
+    const streamLength = await this.redisStreamProducer.getStreamLength(
+      StreamName.ORDERS,
+    );
     if (streamLength > 0) {
       this.logger.warn(
         `Redis stream is not empty (${streamLength} entries). Reconciliation aborted to prevent duplicates.`,
@@ -175,11 +175,9 @@ export class ReconcilationService implements OnApplicationBootstrap {
    * Each order is sent as an ORDER_CREATED event to maintain consistency.
    */
   private async sendBatchToRedisStream(orders: OrderEntiry[]): Promise<void> {
-    const pipeline = this.redisClient.pipeline();
-
-    for (const order of orders) {
-      // Format order data similar to publishOrderCreatedEvent in OrderService
-      const orderData = {
+    const events = orders.map((order) => ({
+      eventType: EventType.ORDER_CREATED,
+      data: {
         orderId: order.id,
         tradingPairId: order.tradingPairId,
         side: order.side,
@@ -189,19 +187,13 @@ export class ReconcilationService implements OnApplicationBootstrap {
         filledQuantity: order.filledQuantity,
         status: order.status,
         createdAt: order.createdAt.toISOString(),
-      };
+      },
+    }));
 
-      pipeline.xadd(
-        StreamName.ORDERS,
-        '*',
-        'type',
-        EventType.ORDER_CREATED,
-        'data',
-        JSON.stringify(orderData),
-      );
-    }
-
-    await pipeline.exec();
+    await this.redisStreamProducer.batchPublishEvents(
+      StreamName.ORDERS,
+      events,
+    );
     this.logger.verbose(`Sent ${orders.length} orders to Redis stream`);
   }
 }

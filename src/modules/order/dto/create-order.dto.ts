@@ -1,25 +1,13 @@
-import { IsEnum, IsNotEmpty, IsString, IsUUID } from 'class-validator';
-import { OrderSide, OrderType } from 'src/common.enums';
+import { OrderSide, OrderType } from 'src/common/enums/exchange.enums';
 
+/**
+ * DTO for creating an order
+ * Note: Install class-validator and class-transformer for validation decorators
+ */
 export class CreateOrderDto {
-  @IsUUID()
-  @IsNotEmpty()
   tradingPairId: string;
-
-  @IsEnum(OrderSide)
-  @IsNotEmpty()
   side: OrderSide;
-
-  @IsEnum(OrderType)
-  @IsNotEmpty()
   type: OrderType;
-
-  // @ValidateIf((o) => o.type === OrderType.LIMIT)
-  @IsString()
-  @IsNotEmpty()
   price: string;
-
-  @IsString()
-  @IsNotEmpty()
   quantity: string;
 }

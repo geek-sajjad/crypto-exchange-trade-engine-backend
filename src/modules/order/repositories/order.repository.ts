@@ -1,7 +1,7 @@
 import { Repository } from 'typeorm';
-import { OrderEntiry } from './order.entity';
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
+import { OrderEntiry } from '../entities/order.entity';
 
 @Injectable()
 export class OrderRepository {
@@ -15,7 +15,9 @@ export class OrderRepository {
     return await this.orderRepo.save(order);
   }
 
-  async findOne(options: { where: { id: string } }): Promise<OrderEntiry | null> {
+  async findOne(options: {
+    where: { id: string };
+  }): Promise<OrderEntiry | null> {
     return await this.orderRepo.findOne(options);
   }
 }
