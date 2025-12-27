@@ -64,16 +64,16 @@ export class EventConsumerService implements OnModuleInit {
 
     // You can add more consumers for different streams
     // Example: Consume order events (if needed)
-    // this.redisStreamConsumer
-    //   .startConsuming({
-    //     streamName: StreamName.ORDERS,
-    //     groupName: 'exchange-service-orders-group',
-    //     consumerName: 'exchange-service-orders-consumer',
-    //     batchSize: 10,
-    //     blockTime: 5000,
-    //   })
-    //   .catch((error) => {
-    //     this.logger.error('Error in order events consumer:', error);
-    //   });
+    this.redisStreamConsumer
+      .startConsuming({
+        streamName: StreamName.ORDERS,
+        groupName: 'exchange-service-orders-group',
+        consumerName: 'exchange-service-orders-consumer',
+        batchSize: 10,
+        blockTime: 5000,
+      })
+      .catch((error) => {
+        this.logger.error('Error in order events consumer:', error);
+      });
   }
 }
