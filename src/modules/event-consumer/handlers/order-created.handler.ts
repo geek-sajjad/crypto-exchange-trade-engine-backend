@@ -4,6 +4,7 @@ import {
   OrderSide,
   OrderType,
 } from 'src/common/enums/exchange.enums';
+import { MatchingEngineService } from 'src/modules/matching-engine/services/matching-engine.service';
 import { BaseEventHandler } from 'src/redis';
 
 /**
@@ -11,13 +12,14 @@ import { BaseEventHandler } from 'src/redis';
  */
 export interface IOrderCreatedEvent {
   orderId: string;
+  userId: string;
   tradingPairId: string;
   side: OrderSide;
   type: OrderType;
   price?: string;
   quantity: string;
-  baseCryptoId: number;
-  quoteCryptoId: number;
+  baseCryptoId: string;
+  quoteCryptoId: string;
   matchingStrategy: string;
   createdAt: string;
 }
@@ -28,7 +30,7 @@ export interface IOrderCreatedEvent {
  */
 @Injectable()
 export class OrderCreatedHandler extends BaseEventHandler<IOrderCreatedEvent> {
-  constructor() {
+  constructor(private readonly matchingEngineService: MatchingEngineService) {
     super(OrderCreatedHandler.name);
   }
 
@@ -37,15 +39,24 @@ export class OrderCreatedHandler extends BaseEventHandler<IOrderCreatedEvent> {
   }
 
   protected async handleEvent(data: IOrderCreatedEvent): Promise<void> {
-    this.logger.verbose(`Processing order created: ${data.orderId}`);
+    try {
+      this.logger.debug(`Processing order created: ${data.orderId}`);
 
-    // Implement your business logic here
-    // For example:
-    // - Send notifications
-    // - Update analytics
-    // - Trigger webhooks
-    // - etc.
-
-    this.logger.verbose(`Order created event processed: ${data.orderId}`);
+      // Only process local orders (not external)
+      if (data.matchingStrategy === 'local') {
+        await this.matchingEngineService.processOrder(data);
+        this.logger.debug(`Order executed successfully: ${data.orderId}`);
+      } else {
+        this.logger.debug(
+          `Skipping external order: ${data.orderId}, strategy=${data.matchingStrategy}`,
+        );
+      }
+    } catch (error) {
+      this.logger.error(
+        `Error handling order created event for order ${data.orderId}:`,
+        error,
+      );
+      throw error; // Re-throw to allow retry mechanism
+    }
   }
 }

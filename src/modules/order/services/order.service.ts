@@ -12,6 +12,8 @@ import { CreateOrderDto } from '../dto/create-order.dto';
 import { OrderEntity } from '../entities/order.entity';
 import { TradeEntity } from 'src/modules/trade/entities/trade.entity';
 import { RedisStreamProducerService } from 'src/redis/services/redis-stream-producer.service';
+import { OrderBookService } from 'src/modules/matching-engine/services/order-book.service';
+import { MatchingEngineService } from 'src/modules/matching-engine/services/matching-engine.service';
 
 interface TradingPair {
   id: number;
@@ -28,7 +30,8 @@ export class OrderService {
     private readonly orderRepository: OrderRepository,
     private readonly tradeRepository: TradeRepository,
     private readonly redisStreamProducer: RedisStreamProducerService,
-
+    // private readonly orderbookService: OrderBookService,
+    // private readonly matchingEgnineService: MatchingEngineService,
     @InjectDataSource()
     private readonly dataSource: DataSource,
   ) {}

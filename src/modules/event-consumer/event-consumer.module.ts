@@ -4,6 +4,7 @@ import { RedisModule } from '../../redis/redis.module';
 import { OrderModule } from '../order/order.module';
 import { TradeExecutedHandler } from './handlers/trade-executed.handler';
 import { OrderCreatedHandler } from './handlers/order-created.handler';
+import { MatchingEngineModule } from '../matching-engine/matching-engine.module';
 
 /**
  * Event Consumer Module
@@ -15,6 +16,7 @@ import { OrderCreatedHandler } from './handlers/order-created.handler';
   imports: [
     RedisModule.forFeature(), // Use the feature module for stream consumer
     OrderModule,
+    MatchingEngineModule
   ],
   providers: [
     EventConsumerService,

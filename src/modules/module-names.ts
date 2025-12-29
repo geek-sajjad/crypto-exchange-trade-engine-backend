@@ -1,7 +1,7 @@
 import { OrderModule } from './order/order.module';
 import { MatchingEngineModule } from './matching-engine/matching-engine.module';
 // import { ReconcilationModule } from './reconciliation/reconcilation.module';
-// import { EventConsumerModule } from './event-consumer/event-consumer.module';
+import { EventConsumerModule } from './event-consumer/event-consumer.module';
 
 /**
  * Centralized list of application modules
@@ -10,6 +10,6 @@ import { MatchingEngineModule } from './matching-engine/matching-engine.module';
 export const LIST_OF_MODULES = [
   OrderModule,
   MatchingEngineModule,
+  EventConsumerModule,
   // ReconcilationModule,
-  // EventConsumerModule,
 ];

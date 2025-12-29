@@ -29,7 +29,7 @@ export class EventConsumerService implements OnModuleInit {
     // Start consuming from different streams
     this.startConsumers();
 
-    this.logger.log('Event consumer service initialized');
+    this.logger.debug('Event consumer service initialized');
   }
 
   /**
