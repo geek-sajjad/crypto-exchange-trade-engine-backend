@@ -10,4 +10,3 @@ export interface IRedisClient extends Redis {}
  * Token for dependency injection
  */
 export const REDIS_CLIENT_TOKEN = 'REDIS_CLIENT';
-

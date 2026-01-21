@@ -7,6 +7,7 @@ export const configRedis = (configService: ConfigService): Redis => {
   const redisPassword = configService.get<string>('REDIS_PASSWORD', '');
   const redisDb = configService.get<number>('REDIS_DB', 0);
 
+  console.log('new redis object');
   return new Redis({
     host: redisHost,
     port: redisPort,
@@ -19,4 +20,3 @@ export const configRedis = (configService: ConfigService): Redis => {
     maxRetriesPerRequest: 3,
   });
 };
-

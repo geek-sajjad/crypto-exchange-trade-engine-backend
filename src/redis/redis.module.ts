@@ -5,6 +5,7 @@ import { REDIS_CLIENT_TOKEN } from './interfaces/redis-client.interface';
 import { RedisStreamConsumerService } from './services/redis-stream-consumer.service';
 import { RedisStreamProducerService } from './services/redis-stream-producer.service';
 import { RedisOrderBookDataService } from './services/redis-orderbook-data.service';
+import { RedisClientFactory } from './factories/redis-client.factory';
 
 /**
  * Redis Module Configuration Options
@@ -38,15 +39,18 @@ export class RedisModule {
           },
           inject: [ConfigService],
         },
+
         RedisStreamConsumerService,
         RedisStreamProducerService,
         RedisOrderBookDataService,
+        RedisClientFactory,
       ],
       exports: [
         REDIS_CLIENT_TOKEN,
         RedisStreamConsumerService,
         RedisStreamProducerService,
         RedisOrderBookDataService,
+        RedisClientFactory,
       ],
     };
   }

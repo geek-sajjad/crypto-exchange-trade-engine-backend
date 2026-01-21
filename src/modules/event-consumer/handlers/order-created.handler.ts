@@ -44,7 +44,9 @@ export class OrderCreatedHandler extends BaseEventHandler<IOrderCreatedEvent> {
 
       // Only process local orders (not external)
       if (data.matchingStrategy === 'local') {
+        console.time("matchingEngineTimeStart");
         await this.matchingEngineService.processOrder(data);
+        console.timeEnd('matchingEngineTimeStart');
         this.logger.debug(`Order executed successfully: ${data.orderId}`);
       } else {
         this.logger.debug(

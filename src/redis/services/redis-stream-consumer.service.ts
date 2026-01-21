@@ -8,6 +8,12 @@ import {
 } from '../interfaces/redis-event.interface';
 import { REDIS_CLIENT_TOKEN } from '../interfaces/redis-client.interface';
 import Redis from 'ioredis';
+import { RedisClientFactory } from '../factories/redis-client.factory';
+
+interface ConsumerContext {
+  active: boolean;
+  client: Redis | null;
+}
 
 /**
  * Redis Stream Consumer Service
@@ -19,11 +25,14 @@ import Redis from 'ioredis';
 export class RedisStreamConsumerService implements OnModuleDestroy {
   private readonly logger = new Logger(RedisStreamConsumerService.name);
   private readonly eventHandlers = new Map<EventType, IRedisEventHandler>();
-  private readonly activeConsumers = new Map<string, boolean>();
+  // private readonly activeConsumers = new Map<string, boolean>();
+  private readonly activeConsumers = new Map<string, ConsumerContext>();
 
   constructor(
-    @Inject(REDIS_CLIENT_TOKEN)
-    private readonly redisClient: Redis,
+    // @Inject(REDIS_CLIENT_TOKEN)
+    // private readonly redisClient: Redis,
+
+    private readonly redisFactroy: RedisClientFactory,
   ) {}
 
   /**
@@ -72,17 +81,25 @@ export class RedisStreamConsumerService implements OnModuleDestroy {
       return;
     }
 
-    this.activeConsumers.set(consumerKey, true);
+    const redisClient = this.redisFactroy.createRedisClient();
+
+    this.activeConsumers.set(consumerKey, {
+      active: true,
+      client: redisClient,
+    });
 
     // Ensure consumer group exists
-    await this.ensureConsumerGroup(streamName, groupName);
+    await this.ensureConsumerGroup(streamName, groupName, redisClient);
 
     this.logger.log(
       `Starting consumer: ${consumerName} for stream: ${streamName}, group: ${groupName}`,
     );
 
     // Start the consumption loop
-    while (this.activeConsumers.get(consumerKey)) {
+    console.log('consumerKey', consumerKey);
+    console.log(this.activeConsumers.get(consumerKey)?.active);
+    while (this.activeConsumers.get(consumerKey)?.active) {
+      console.log('running llop');
       try {
         await this.consumeBatch(
           streamName,
@@ -90,6 +107,7 @@ export class RedisStreamConsumerService implements OnModuleDestroy {
           consumerName,
           batchSize,
           blockTime,
+          redisClient,
         );
       } catch (error) {
         this.logger.error(
@@ -109,7 +127,14 @@ export class RedisStreamConsumerService implements OnModuleDestroy {
    */
   async stopConsuming(streamName: string, groupName: string): Promise<void> {
     const consumerKey = `${streamName}:${groupName}`;
-    this.activeConsumers.set(consumerKey, false);
+    const consumer = this.activeConsumers.get(consumerKey);
+    if (consumer) {
+      consumer.client = null;
+      consumer.active = false;
+    }
+    // this.activeConsumers.set(consumerKey, {
+    //   active: false,
+    // });
     this.logger.log(`Stopping consumer for ${consumerKey}`);
   }
 
@@ -119,7 +144,12 @@ export class RedisStreamConsumerService implements OnModuleDestroy {
   async onModuleDestroy(): Promise<void> {
     this.logger.log('Stopping all active consumers...');
     this.activeConsumers.forEach((_, key) => {
-      this.activeConsumers.set(key, false);
+      const consumer = this.activeConsumers.get(key);
+      if (consumer) {
+        consumer.client = null;
+        consumer.active = false;
+      }
+      // this.activeConsumers.set(key, false);
     });
   }
 
@@ -129,9 +159,10 @@ export class RedisStreamConsumerService implements OnModuleDestroy {
   private async ensureConsumerGroup(
     streamName: string,
     groupName: string,
+    redisClient: Redis,
   ): Promise<void> {
     try {
-      await this.redisClient.xgroup(
+      await redisClient.xgroup(
         'CREATE',
         streamName,
         groupName,
@@ -161,8 +192,10 @@ export class RedisStreamConsumerService implements OnModuleDestroy {
     consumerName: string,
     batchSize: number,
     blockTime: number,
+    redisClient: Redis,
   ): Promise<void> {
-    const messages = await this.redisClient.xreadgroup(
+    console.log('blocktime', blockTime.toString());
+    const messages = await redisClient.xreadgroup(
       'GROUP',
       groupName,
       consumerName,
@@ -184,7 +217,7 @@ export class RedisStreamConsumerService implements OnModuleDestroy {
       const streamMessages = streamArray[1] || [];
 
       for (const message of streamMessages) {
-        await this.processMessage(message, streamName, groupName);
+        await this.processMessage(message, streamName, groupName, redisClient);
       }
     }
   }
@@ -196,6 +229,7 @@ export class RedisStreamConsumerService implements OnModuleDestroy {
     message: [string, string[]],
     streamName: string,
     groupName: string,
+    redisClient: Redis,
   ): Promise<void> {
     const messageId = message[0];
     const fields = this.parseMessageFields(message[1]);
@@ -212,11 +246,12 @@ export class RedisStreamConsumerService implements OnModuleDestroy {
           `No handler registered for event type: ${event.type}. Skipping message ${messageId}`,
         );
       } else {
+        console.log('running evenet handler');
         await handler.handle(event);
       }
 
       // Acknowledge the message
-      await this.redisClient.xack(streamName, groupName, messageId);
+      await redisClient.xack(streamName, groupName, messageId);
       this.logger.debug(`Acknowledged message: ${messageId}`);
     } catch (error) {
       this.logger.error(`Error processing message ${messageId}:`, error);

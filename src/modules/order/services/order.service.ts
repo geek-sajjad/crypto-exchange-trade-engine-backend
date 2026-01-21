@@ -42,9 +42,9 @@ export class OrderService {
 
     // Use provided DTO or create default one
     const orderDto: CreateOrderDto = dto || {
-      price: '23',
-      quantity: '0.001',
-      side: OrderSide.SELL,
+      price: '24',
+      quantity: '0.20000002',
+      side: OrderSide.BUY,
       tradingPairId: '',
       type: OrderType.LIMIT,
     };
@@ -72,7 +72,9 @@ export class OrderService {
     };
 
     // Publish order created event
+    console.time('publishOrderCreatedEvent');
     await this.publishOrderCreatedEvent(orderCreated, tradingPair);
+    console.timeEnd('publishOrderCreatedEvent');
 
     return orderCreated;
   }

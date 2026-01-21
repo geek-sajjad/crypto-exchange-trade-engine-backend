@@ -2,6 +2,7 @@ import { Injectable, Inject, Logger } from '@nestjs/common';
 import { REDIS_CLIENT_TOKEN } from '../interfaces/redis-client.interface';
 import Redis from 'ioredis';
 import { EventType, StreamName } from 'src/common/enums/exchange.enums';
+import { RedisClientFactory } from '../factories/redis-client.factory';
 
 /**
  * Redis Stream Producer Service
@@ -15,6 +16,7 @@ export class RedisStreamProducerService {
   constructor(
     @Inject(REDIS_CLIENT_TOKEN)
     private readonly redisClient: Redis,
+    // private readonly redisFactroy: RedisClientFactory,
   ) {}
 
   /**
