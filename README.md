@@ -1,98 +1,75 @@
-<p align="center">
-  <a href="http://nestjs.com/" target="blank"><img src="https://nestjs.com/img/logo-small.svg" width="120" alt="Nest Logo" /></a>
-</p>
+# Core Exchange Backend
 
-[circleci-image]: https://img.shields.io/circleci/build/github/nestjs/nest/master?token=abc123def456
-[circleci-url]: https://circleci.com/gh/nestjs/nest
+A **crypto exchange core backend** that handles order submission, matching, and trade execution. It is built with **NestJS**, **PostgreSQL**, and **Redis Streams** to provide an event-driven order lifecycle with a matching engine and persistent order/trade storage.
 
-  <p align="center">A progressive <a href="http://nodejs.org" target="_blank">Node.js</a> framework for building efficient and scalable server-side applications.</p>
-    <p align="center">
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/v/@nestjs/core.svg" alt="NPM Version" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/l/@nestjs/core.svg" alt="Package License" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/dm/@nestjs/common.svg" alt="NPM Downloads" /></a>
-<a href="https://circleci.com/gh/nestjs/nest" target="_blank"><img src="https://img.shields.io/circleci/build/github/nestjs/nest/master" alt="CircleCI" /></a>
-<a href="https://discord.gg/G7Qnnhy" target="_blank"><img src="https://img.shields.io/badge/discord-online-brightgreen.svg" alt="Discord"/></a>
-<a href="https://opencollective.com/nest#backer" target="_blank"><img src="https://opencollective.com/nest/backers/badge.svg" alt="Backers on Open Collective" /></a>
-<a href="https://opencollective.com/nest#sponsor" target="_blank"><img src="https://opencollective.com/nest/sponsors/badge.svg" alt="Sponsors on Open Collective" /></a>
-  <a href="https://paypal.me/kamilmysliwiec" target="_blank"><img src="https://img.shields.io/badge/Donate-PayPal-ff3f59.svg" alt="Donate us"/></a>
-    <a href="https://opencollective.com/nest#sponsor"  target="_blank"><img src="https://img.shields.io/badge/Support%20us-Open%20Collective-41B883.svg" alt="Support us"></a>
-  <a href="https://twitter.com/nestframework" target="_blank"><img src="https://img.shields.io/twitter/follow/nestframework.svg?style=social&label=Follow" alt="Follow us on Twitter"></a>
-</p>
-  <!--[![Backers on Open Collective](https://opencollective.com/nest/backers/badge.svg)](https://opencollective.com/nest#backer)
-  [![Sponsors on Open Collective](https://opencollective.com/nest/sponsors/badge.svg)](https://opencollective.com/nest#sponsor)-->
+## What It Does
 
-## Description
+- **Accepts orders** (limit and market) via REST, persists them in Postgres, and publishes **order-created** events to Redis Streams.
+- **Consumes order events** in the background, runs the **matching engine** for orders marked as `local`, and updates the **order book** held in Redis (sorted sets for price–time priority).
+- **Executes trades** when buy and sell orders match; publishes **trade-executed** events and consumes them to **persist trades** and **update order fill state** (filled/partially filled) in Postgres.
+- **Order book operations**: add/remove/update orders by trading pair and side, get matching orders, order book snapshot, and market depth (best bid/ask, spread, volumes).
 
-[Nest](https://github.com/nestjs/nest) framework TypeScript starter repository.
+## Tech Stack
 
-## Project setup
+- **Runtime / framework**: Node.js, NestJS 11
+- **Database**: PostgreSQL (TypeORM) for orders and trades
+- **Event bus / order book**: Redis (ioredis) — Streams for events, Sorted Sets + Hashes for order book data
 
-```bash
-$ pnpm install
-```
+## Architecture (Event-Driven)
 
-## Compile and run the project
+1. **Order creation**  
+   `OrderService` saves the order in Postgres and publishes an `ORDER_CREATED` event to the `orders` Redis stream.
 
-```bash
-# development
-$ pnpm run start
+2. **Event consumption**  
+   `EventConsumerService` runs consumer groups on the `orders` and `trades` streams. It routes messages to:
+   - **OrderCreatedHandler** → calls `MatchingEngineService.processOrder()`
+   - **TradeExecutedHandler** → calls `OrderService.handleTradeExecution()`
 
-# watch mode
-$ pnpm run start:dev
+3. **Matching engine**  
+   - **Limit orders**: try to match against the opposite side; any remainder is added to the order book (via `OrderBookService` → Redis).
+   - **Market orders**: match repeatedly against the book until quantity is filled or no liquidity.
+   - On match, the engine publishes a `TRADE_EXECUTED` event to the `trades` stream (with price, quantity, fees).
 
-# production mode
-$ pnpm run start:prod
-```
+4. **Trade persistence**  
+   When a `TRADE_EXECUTED` event is consumed, `OrderService.handleTradeExecution()` runs in a transaction: insert the trade, update buy/sell order `filledQuantity` and `status` (e.g. FILLED, PARTIALLY_FILLED). Idempotency is ensured by checking for an existing trade by ID.
 
-## Run tests
+5. **Order book**  
+   Stored in Redis: sorted sets per trading pair and side (bids/asks), with hashes for order details. `OrderBookService` and `RedisOrderBookDataService` handle add/remove/update and queries (matching orders, order book depth, market depth).
 
-```bash
-# unit tests
-$ pnpm run test
+## Main Modules
 
-# e2e tests
-$ pnpm run test:e2e
+| Module | Role |
+|--------|------|
+| **Order** | REST API for creating orders, persistence in Postgres, publishing order-created events, handling trade execution (persist trade + update order fills). |
+| **Matching Engine** | Processes incoming orders (limit/market), matches against the book, executes trades (publishes trade-executed), and manages order book state in Redis (add/remove/update, cancel, get order book / market depth). |
+| **Event Consumer** | Registers handlers and consumes Redis streams (orders, trades); dispatches to `OrderCreatedHandler` and `TradeExecutedHandler`. |
+| **Trade** | Entity and repository for trades (e.g. buy/sell order IDs, price, quantity, fees). |
+| **Redis** | Stream producer/consumer, order book data service (sorted sets + hashes), and shared Redis client setup. See [Redis module documentation](docs/redis-module-architecture-document.md). |
+| **Database** | TypeORM + Postgres configuration and connection. |
 
-# test coverage
-$ pnpm run test:cov
-```
+Reconciliation is present in the codebase but currently excluded from the app module.
 
-## Deployment
+## Documentation
 
-When you're ready to deploy your NestJS application to production, there are some key steps you can take to ensure it runs as efficiently as possible. Check out the [deployment documentation](https://docs.nestjs.com/deployment) for more information.
+- **[Redis module architecture](docs/redis-module-architecture-document.md)** — Describes the Redis module design using SOLID and OOP principles: base event handlers, strategy-style handlers, single responsibility, and extensibility for streams and order book.
 
-If you are looking for a cloud-based platform to deploy your NestJS application, check out [Mau](https://mau.nestjs.com), our official platform for deploying NestJS applications on AWS. Mau makes deployment straightforward and fast, requiring just a few simple steps:
+## Order Model (Summary)
 
-```bash
-$ pnpm install -g @nestjs/mau
-$ mau deploy
-```
+- **Order**: id, tradingPairId, side (buy/sell), type (limit/market), price (optional), quantity, filledQuantity, status (open, partially_filled, filled, canceled, rejected), timestamps.
+- **Trade**: id, tradingPairId, buyOrderId, sellOrderId, price, quantity, buyerFee, sellerFee, executedAt.
 
-With Mau, you can deploy your application in just a few clicks, allowing you to focus on building features rather than managing infrastructure.
+## How to Run
 
-## Resources
+- **Install**: `pnpm install` (or npm/yarn as per your setup).
+- **Environment**: Use a `.env` with Postgres and Redis connection settings (see `ConfigModule` and config under `src/config`).
+- **Start**:
+  - `pnpm run start` — standard start
+  - `pnpm run start:dev` — watch mode
+  - `pnpm run start:prod` — production build run via `node dist/main`
+- **DB**: TypeORM runs migrations/sync from config. Optional: `pnpm run db:drop` for dropping the DB (see `src/database/drop-database.ts`).
 
-Check out a few resources that may come in handy when working with NestJS:
+The app listens on `PORT` or `3000` by default. A test order can be created via `GET /orders/create-test`.
 
-- Visit the [NestJS Documentation](https://docs.nestjs.com) to learn more about the framework.
-- For questions and support, please visit our [Discord channel](https://discord.gg/G7Qnnhy).
-- To dive deeper and get more hands-on experience, check out our official video [courses](https://courses.nestjs.com/).
-- Deploy your application to AWS with the help of [NestJS Mau](https://mau.nestjs.com) in just a few clicks.
-- Visualize your application graph and interact with the NestJS application in real-time using [NestJS Devtools](https://devtools.nestjs.com).
-- Need help with your project (part-time to full-time)? Check out our official [enterprise support](https://enterprise.nestjs.com).
-- To stay in the loop and get updates, follow us on [X](https://x.com/nestframework) and [LinkedIn](https://linkedin.com/company/nestjs).
-- Looking for a job, or have a job to offer? Check out our official [Jobs board](https://jobs.nestjs.com).
+## E2E Tests
 
-## Support
-
-Nest is an MIT-licensed open source project. It can grow thanks to the sponsors and support by the amazing backers. If you'd like to join them, please [read more here](https://docs.nestjs.com/support).
-
-## Stay in touch
-
-- Author - [Kamil Myśliwiec](https://twitter.com/kammysliwiec)
-- Website - [https://nestjs.com](https://nestjs.com/)
-- Twitter - [@nestframework](https://twitter.com/nestframework)
-
-## License
-
-Nest is [MIT licensed](https://github.com/nestjs/nest/blob/master/LICENSE).
+E2E tests cover the matching engine (basic and advanced), order lifecycle, and app setup; run with `pnpm run test:e2e` (see `test/` and `jest-e2e.json`).

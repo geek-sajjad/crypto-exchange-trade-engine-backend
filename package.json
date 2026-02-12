@@ -1,8 +1,8 @@
 {
-  "name": "core-exchange-backend-proof-v2",
-  "version": "0.0.1",
-  "description": "",
-  "author": "",
+  "name": "core-exchange-backend",
+  "version": "1.0.0",
+  "description": "Crypto Exchange core backend, using Nest.js, Postgres, Redis Streams",
+  "author": "Sajad Sohrabi",
   "private": true,
   "license": "UNLICENSED",
   "scripts": {
